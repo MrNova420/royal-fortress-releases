@@ -34,22 +34,16 @@ jobs:
       - name: Build Launcher
         run: dotnet publish launcher/launcher.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o ./out/launcher
 
-      - name: Build Loader
-        run: dotnet publish loader/loader.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o ./out/loader
-
       - name: Obfuscate Launcher
         run: |
           obfuscar ./launcher/obfuscar.xml
           Copy-Item ./out/launcher/RoyalFortressLauncher.exe ./out/RoyalFortressLauncher.exe -Force
-          Copy-Item ./out/loader/loader.exe ./out/loader.exe -Force
 
       - name: Create Release
         id: release
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            out/RoyalFortressLauncher.exe
-            out/loader.exe
+          files: out/RoyalFortressLauncher.exe
           generate_release_notes: true
           draft: false
           prerelease: false
