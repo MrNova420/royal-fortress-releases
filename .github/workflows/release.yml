@@ -12,7 +12,7 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - name: Checkout source
+      - name: Checkout launcher source
         uses: actions/checkout@v4
         with:
           repository: MrNova420/Royal-Fortress-Launcher
@@ -23,18 +23,50 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      # Obfuscate / protect the managed assemblies before packaging.
+      # Obfuscar is a free, open-source .NET obfuscator. The shipped EXE is
+      # renamed, control-flow scrambled and string-encrypted so the launcher
+      # logic is NOT readable from disk. Decryption happens only in-memory at
+      # runtime — no plaintext source is ever shipped.
+      - name: Install Obfuscar
+        run: dotnet tool install --global Obfuscar.GlobalTool
+
       - name: Build Launcher
         run: dotnet publish launcher/launcher.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o ./out/launcher
 
       - name: Build Loader
         run: dotnet publish loader/loader.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o ./out/loader
 
+      - name: Obfuscate Launcher
+        run: |
+          obfuscar ./launcher/obfuscar.xml
+          Copy-Item ./out/launcher/RoyalFortressLauncher.exe ./out/RoyalFortressLauncher.exe -Force
+          Copy-Item ./out/loader/loader.exe ./out/loader.exe -Force
+
       - name: Create Release
+        id: release
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            out/launcher/RoyalFortressLauncher.exe
-            out/loader/loader.exe
+            out/RoyalFortressLauncher.exe
+            out/loader.exe
           generate_release_notes: true
           draft: false
           prerelease: false
+
+      # GitHub auto-attaches "Source code (zip/tar.gz)" to every release.
+      # Those archives expose the (empty) releases repo — strip them so the
+      # only downloadable artifacts are the protected binaries.
+      - name: Strip auto-generated source archives
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          $rels = gh api repos/${{ github.repository }}/releases/tags/$env:TAG
+          $rid = $rels.id
+          $assets = gh api repos/${{ github.repository }}/releases/$rid/assets
+          foreach ($a in ($assets | ConvertFrom-Json)) {
+            if ($a.name -like "Source code*") {
+              gh api -X DELETE repos/${{ github.repository }}/releases/assets/$($a.id)
+            }
+          }
