@@ -23,34 +23,36 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      # Obfuscate / protect the managed assemblies before packaging.
-      # Obfuscar is a free, open-source .NET obfuscator. The shipped EXE is
-      # renamed, control-flow scrambled and string-encrypted so the launcher
-      # logic is NOT readable from disk. Decryption happens only in-memory at
-      # runtime — no plaintext source is ever shipped.
-      - name: Install Obfuscar
-        run: dotnet tool install --global Obfuscar.GlobalTool
-
-      - name: Build Launcher
-        run: dotnet publish launcher/launcher.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o ./out/launcher
-
-      - name: Obfuscate Launcher
+      - name: Build Launcher (trimmed single-file)
         run: |
-          obfuscar ./launcher/obfuscar.xml
-          Copy-Item ./out/launcher/RoyalFortressLauncher.exe ./out/RoyalFortressLauncher.exe -Force
+          dotnet publish launcher/launcher.csproj -c Release -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:EnableCompressionInSingleFile=true `
+            -p:_SuppressWpfTrimError=true `
+            -o ./out
+          Copy-Item ./out/RoyalFortressLauncher.exe ./RoyalFortressLauncher.exe -Force
+
+      # Obfuscar is incompatible with single-file bundles (native host format).
+      # To obfuscate: publish to a folder, run Obfuscar on the DLLs, then
+      # bundle with dotnet publish again, or use ILRepack + Costura.Fody.
+      # - name: Install Obfuscar
+      #   run: dotnet tool install --global Obfuscar.GlobalTool
+      # - name: Obfuscate (non-single-file)
+      #   run: |
+      #     dotnet publish launcher/launcher.csproj -c Release -r win-x64 --self-contained true -o ./obf
+      #     obfuscar ./launcher/obfuscar.xml
+      #     Copy-Item ./obf/RoyalFortressLauncher.exe ./RoyalFortressLauncher.exe -Force
 
       - name: Create Release
         id: release
         uses: softprops/action-gh-release@v2
         with:
-          files: out/RoyalFortressLauncher.exe
+          files: RoyalFortressLauncher.exe
           generate_release_notes: true
           draft: false
           prerelease: false
 
-      # GitHub auto-attaches "Source code (zip/tar.gz)" to every release.
-      # Those archives expose the (empty) releases repo — strip them so the
-      # only downloadable artifacts are the protected binaries.
       - name: Strip auto-generated source archives
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
